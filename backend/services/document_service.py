@@ -123,6 +123,15 @@ def get_document(db: Session, doc_id: int) -> Document | None:
     return db.query(Document).filter(Document.id == doc_id).first()
 
 
+def get_working_path(doc: Document) -> str:
+    """返回当前工作文档路径：优先使用已优化版本。"""
+    if doc.optimized_path:
+        optimized = Path(doc.optimized_path)
+        if optimized.exists():
+            return str(optimized)
+    return doc.file_path
+
+
 def list_documents(db: Session, skip: int = 0, limit: int = 50) -> list[Document]:
     return db.query(Document).order_by(Document.created_at.desc()).offset(skip).limit(limit).all()
 
@@ -136,7 +145,7 @@ def check_document(db: Session, doc_id: int, doc_type: str | None = None) -> dic
     doc_type = doc_type or doc.document_type or "notice"
 
     try:
-        model = parse_docx(doc.file_path)
+        model = parse_docx(get_working_path(doc))
     except Exception as e:
         logger.error(f"parse_docx failed for doc {doc_id}: {e}")
         raise ValueError(f"文档解析失败，请确认文件格式正确（.docx/.doc/.wps）: {str(e)}")
@@ -172,7 +181,8 @@ def check_document(db: Session, doc_id: int, doc_type: str | None = None) -> dic
                     standard_ref=issue.standard_ref,
                 )
             )
-        doc.status = "checked"
+        # 已生成优化版本的文档，重新检查后仍保持 optimized 状态
+        doc.status = "optimized" if doc.optimized_path else "checked"
         db.commit()
     except Exception as e:
         logger.error(f"Failed to save check results for doc {doc_id}: {e}")
@@ -222,7 +232,7 @@ def optimize_document(
 
     # 解析文档
     try:
-        model = parse_docx(doc.file_path)
+        model = parse_docx(get_working_path(doc))
     except Exception as e:
         logger.error(f"parse_docx failed for doc {doc_id} during optimize: {e}")
         raise ValueError(f"文档解析失败，请确认文件格式正确（.docx/.doc/.wps）: {str(e)}")

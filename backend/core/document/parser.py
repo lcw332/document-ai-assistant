@@ -576,12 +576,15 @@ def _assign_paragraph_roles(paragraphs: list[Paragraph]) -> None:
             continue
 
     # 落款：日期前的短文本（< 20 字，或含机关关键词）
-    date_indices = [i for i, p in non_empty if p.role == "date"]
+    # 注意：这里要用段落真实 index，而不是 non_empty 列表中的位置，
+    # 否则存在空行时落款段落会无法关联到日期。
+    date_indices = [idx for idx, p in non_empty if p.role == "date"]
     if date_indices:
         date_idx = date_indices[-1]
         for i in range(len(non_empty)):
             idx, para = non_empty[i]
-            if idx == date_idx - 1 and not para.is_heading:
+            # 落款很短时常被启发式误判为标题，这里只排除真正的公文大标题
+            if idx == date_idx - 1 and para.role != "title":
                 text = para.text.strip()
                 if len(text) < 20:
                     para.role = "signature"

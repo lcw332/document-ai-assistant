@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent } from '@/components/ui/card';
 import { apiClient, downloadFile } from '@/api/client';
+import { runCheck } from '@/api/check';
 import { useToast } from '@/components/ui/toast';
 import { detectActiveAI, type AIStatus } from '@/lib/ai-status';
 import A4PreviewModal from '@/components/A4PreviewModal';
@@ -265,6 +266,16 @@ export default function CheckCenter() {
   };
 
   /* ---- 修复操作 ---- */
+  const refreshCheckResults = async (id: number) => {
+    try {
+      await runCheck(id, documentType || undefined);
+    } catch (e) {
+      console.warn('重新检查失败，保留现有结果', e);
+    }
+    await fetchResults(id);
+    setSelectedIds(new Set());
+  };
+
   const handleApplyAll = async () => {
     if (!docId) return;
     if (!await confirm('确认', '确定要应用所有修复建议吗？')) return;
@@ -296,7 +307,7 @@ export default function CheckCenter() {
       success('成功', `已应用 ${r.fixes_applied} 个修复${cleanNote}`);
       setIsOptimized(true);
       setA4RefreshKey(k => k + 1);
-      if (docId) await fetchResults(docId);
+      if (docId) await refreshCheckResults(docId);
     } catch (e: unknown) {
       const err = (e && typeof e === 'object') ? e as Record<string, any> : {};
       const resp = (err.response && typeof err.response === 'object') ? err.response as Record<string, any> : {};
@@ -404,7 +415,7 @@ export default function CheckCenter() {
         setIsOptimized(true);
         setA4RefreshKey(k => k + 1);
         setSelectedAiIds(new Set());
-        if (docId) await fetchResults(docId);
+        if (docId) await refreshCheckResults(docId);
       } else {
         showError('提示', r.message || '应用失败');
       }

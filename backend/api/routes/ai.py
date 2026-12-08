@@ -330,7 +330,7 @@ async def ai_analyze(doc_id: int, provider: str = "openai", document_type: str =
         # 解析文档内容
         from core.document.parser import parse_docx
 
-        doc_model = parse_docx(doc.file_path)
+        doc_model = parse_docx(doc_svc.get_working_path(doc))
         doc_text = "\n".join([p.text for p in doc_model.paragraphs if p.text.strip()])
 
         # 调用 AI
@@ -411,7 +411,7 @@ async def apply_ai_suggestions(doc_id: int, req: ApplyAIRequest, db: Session = D
 
     # 解析文档
     try:
-        doc_model = parse_docx(doc.file_path)
+        doc_model = parse_docx(doc_svc.get_working_path(doc))
     except Exception as e:
         logger.error(f"parse_docx failed for doc {doc_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="文档解析失败，请确认文件格式正确")

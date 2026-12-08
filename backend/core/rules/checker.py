@@ -358,12 +358,18 @@ def _check_heading_level(model, rule_id, severity, name, field_path, expected, m
 def _check_body(model, rule_id, severity, name, field_path, expected, message) -> list[CheckIssue]:
     """Check body paragraph formatting (excluding signature/date)."""
     issues = []
-    _EXCLUDE_ROLES = {"signature", "date"}
-    body_paras = [p for p in model.paragraphs if not p.is_heading and p.text.strip() and p.role not in _EXCLUDE_ROLES]
+    sub_field = field_path.split(".", 1)[1] if "." in field_path else ""
+
+    # 首行缩进/两端对齐只适用于正文；字体、字号、行距仍需覆盖主送机关等段落。
+    body_paras = [p for p in model.paragraphs if not p.is_heading and p.text.strip()]
+    if sub_field in ("first_line_indent", "align"):
+        body_paras = [p for p in body_paras if p.role == "body"]
+    else:
+        body_paras = [
+            p for p in body_paras if p.role not in ("title", "signature", "date", "cc", "attachment")
+        ]
     if not body_paras:
         return issues
-
-    sub_field = field_path.split(".", 1)[1] if "." in field_path else ""
 
     # Only attempt numeric conversion for fields that expect numeric values.
     # Font fields pass a string like "仿宋_GB2312" which would crash float().
@@ -541,17 +547,23 @@ def _check_page_setup(model, rule_id, severity, name, field_path, expected, mess
 
 
 def _check_signature_area(model, rule_id, severity, name, field_path, expected, message, rules) -> list[CheckIssue]:
-    """Check signature/date area formatting. Only check last 2 non-empty paragraphs (落款+日期)."""
+    """Check signature/date area formatting."""
     issues = []
-    paras = [p for p in model.paragraphs if not p.is_heading and p.text.strip()]
-    if not paras:
-        return issues
-
-    # Signature area: only last 2 paragraphs (落款单位 + 日期)
-    sig_paras = paras[-2:] if len(paras) >= 2 else paras
     sub_field = field_path.split(".", 1)[1] if "." in field_path else ""
 
-    for para in sig_paras:
+    # 优先按语义角色定位；老文档或角色缺失时回退到“最后两段非空段落”
+    if field_path.startswith("signature."):
+        targets = [p for p in model.paragraphs if p.text.strip() and p.role == "signature"]
+    elif field_path.startswith("date."):
+        targets = [p for p in model.paragraphs if p.text.strip() and p.role == "date"]
+    else:
+        targets = []
+
+    if not targets:
+        paras = [p for p in model.paragraphs if not p.is_heading and p.text.strip()]
+        targets = paras[-2:] if len(paras) >= 2 else paras
+
+    for para in targets:
         if sub_field == "align":
             if para.format.alignment and para.format.alignment != str(expected).lower():
                 issues.append(

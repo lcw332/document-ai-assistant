@@ -28,6 +28,7 @@ from core.document.modifier import (
     remove_extra_blank_lines,
     normalize_punctuation,
     normalize_heading_content,
+    normalize_date,
     convert_markdown,
     fix_bold_range,
     _parse_pt_value,
@@ -64,6 +65,7 @@ _ACTION_MAP = {
     "fix_bold_range": lambda model, _target, _value, _rules: fix_bold_range(model),
     "normalize_punctuation": lambda model, _target, _value, _rules: normalize_punctuation(model),
     "normalize_headings": lambda model, _target, _value, _rules: normalize_heading_content(model),
+    "normalize_date": lambda model, _target, _value, _rules: normalize_date(model),
     "set_page_number": lambda model, target, value, _rules: _apply_page_number(model, target, value),
 }
 
@@ -94,7 +96,9 @@ def apply_fixes(
     # 如果指定了规则ID列表，只应用匹配的规则
     if selected_rule_ids is not None:
         selected_set = set(selected_rule_ids)
-        fix_rules = [r for r in fix_rules if r.get("id") in selected_set]
+        fix_rules = [
+            r for r in fix_rules if r.get("id") in selected_set or r.get("ref_check") in selected_set
+        ]
         logger.info(
             f"Applying {len(fix_rules)} of {len(rules.get('fix_rules', []))} fix rules (selected: {len(selected_set)} IDs)"
         )
@@ -121,6 +125,7 @@ def apply_fixes(
             "remove_extra_blank_lines",
             "normalize_punctuation",
             "normalize_headings",
+            "normalize_date",
             "strip_markdown",
             "convert_markdown",
             "fix_bold_range",  # fix_bold_range 不需要 value 参数

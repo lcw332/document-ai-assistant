@@ -106,7 +106,7 @@ async def dark_bid_check(doc_id: int, db: Session = Depends(get_db)):
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     try:
-        model = parse_docx(doc.file_path)
+        model = parse_docx(svc.get_working_path(doc))
         issues = run_scan(model)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

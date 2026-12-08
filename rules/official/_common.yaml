@@ -552,6 +552,11 @@ fix_rules:
     target: date
     value: "仿宋_GB2312"
 
+  - id: FIX-C041
+    ref_check: CHK-S002
+    action: normalize_date
+    target: date
+
   - id: FIX-C024
     ref_check: CHK-C025
     action: set_bold

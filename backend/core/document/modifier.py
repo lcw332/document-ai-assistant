@@ -75,6 +75,12 @@ def _select_paragraphs(model: DocumentModel, target: str) -> list[Paragraph]:
             return role_sig
         non_empty = [p for p in model.paragraphs if p.text.strip()]
         return non_empty[-2:] if len(non_empty) >= 2 else non_empty
+    elif target == "date":
+        role_date = [p for p in model.paragraphs if p.role == "date"]
+        if role_date:
+            return role_date
+        non_empty = [p for p in model.paragraphs if p.text.strip()]
+        return non_empty[-1:] if non_empty else []
     elif target == "all":
         return list(model.paragraphs)
     else:
@@ -518,6 +524,76 @@ def _arabic_to_chinese(n: int) -> str:
     if ones:
         result += digits[ones]
     return result
+
+
+# ---------------------------------------------------------------------------
+#  日期规范化（GB/T 9704：成文日期用阿拉伯数字标注年月日）
+# ---------------------------------------------------------------------------
+
+_DATE_SEP_RE = re.compile(r"(?<!\d)(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})(?!\d)")
+_DATE_FULL_RE = re.compile(r"(?<!\d)(\d{4})年0?(\d{1,2})月0?(\d{1,2})日")
+_DATE_CN_RE = re.compile(r"([〇零一二三四五六七八九]{4})年([一二三四五六七八九十]{1,3})月([一二三四五六七八九十]{1,3})日")
+_CN_DIGITS = {"〇": 0, "零": 0, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+
+def _cn_number_to_int(text: str) -> int | None:
+    """中文数字转整数（支持 1-99，以及年份逐位写法）。"""
+    if not text:
+        return None
+    if all(ch in _CN_DIGITS for ch in text):
+        return int("".join(str(_CN_DIGITS[ch]) for ch in text))
+    if "十" in text:
+        left, _, right = text.partition("十")
+        tens = _CN_DIGITS.get(left, 1) if left else 1
+        ones = _CN_DIGITS.get(right, 0) if right else 0
+        return tens * 10 + ones
+    return None
+
+
+def _normalize_date_text(text: str) -> str:
+    """把 2026-12-04 / 2026.12.04 / 二〇二六年十二月四日 统一为 2026年12月4日。"""
+    text = _DATE_SEP_RE.sub(lambda m: f"{int(m.group(1))}年{int(m.group(2))}月{int(m.group(3))}日", text)
+    text = _DATE_FULL_RE.sub(lambda m: f"{int(m.group(1))}年{int(m.group(2))}月{int(m.group(3))}日", text)
+
+    def _replace_cn(match: re.Match) -> str:
+        year = _cn_number_to_int(match.group(1))
+        month = _cn_number_to_int(match.group(2))
+        day = _cn_number_to_int(match.group(3))
+        if year is None or month is None or day is None:
+            return match.group(0)
+        return f"{year}年{month}月{day}日"
+
+    return _DATE_CN_RE.sub(_replace_cn, text)
+
+
+def normalize_date(model: DocumentModel) -> int:
+    """规范化成文日期写法，返回修改的段落数。"""
+    changes = 0
+    for para in model.paragraphs:
+        if not para.text or not re.search(r"\d|〇|零|十", para.text):
+            continue
+
+        # 日期通常单独成段，优先整段替换，避免日期被拆成多个 run 时漏改
+        if para.role == "date":
+            normalized = _normalize_date_text(para.text)
+            if normalized != para.text:
+                para.text = normalized
+                if para.runs:
+                    para.runs[0].text = normalized
+                    for run in para.runs[1:]:
+                        run.text = ""
+                changes += 1
+            continue
+
+        for run in para.runs:
+            if not run.text:
+                continue
+            normalized = _normalize_date_text(run.text)
+            if normalized != run.text:
+                run.text = normalized
+                changes += 1
+
+    return changes
 
 
 def replace_paragraph_text(model: DocumentModel, para_index: int, new_text: str) -> None:
