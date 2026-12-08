@@ -11,6 +11,7 @@ PyInstaller spec 文件 — FastAPI 后端打包配置
 """
 import os
 import glob
+from PyInstaller.utils.hooks import collect_data_files
 
 block_cipher = None
 
@@ -18,7 +19,11 @@ a = Analysis(
     ['frozen_main.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=collect_data_files('docx') + [
+        # python-docx 使用 docx/parts/../templates 相对路径读模板，
+        # 需要确保 docx/parts 目录在磁盘上真实存在
+        (os.path.join(SPECPATH, 'docx_parts_marker.txt'), 'docx/parts'),
+    ],
     hiddenimports=[
         'uvicorn',
         'uvicorn.logging',

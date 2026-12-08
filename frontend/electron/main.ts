@@ -77,15 +77,36 @@ function getIconPath(): string {
 //  Backend lifecycle
 // ---------------------------------------------------------------------------
 
+function getBackendEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUNBUFFERED: '1',
+  };
+
+  // Finder/Dock 启动时不会继承 shell 的 PATH，补充 Homebrew 等常见目录
+  if (process.platform === 'darwin') {
+    const extraPaths = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', '/usr/bin', '/bin'];
+    env.PATH = [env.PATH || '', ...extraPaths].filter(Boolean).join(':');
+  }
+
+  return env;
+}
+
 function findPython(): string {
   // 1. 尝试常见路径
   const candidates = process.platform === 'win32'
     ? ['python', 'py', 'C:\\Python314\\python.exe', 'C:\\Python312\\python.exe', 'C:\\Python311\\python.exe']
     : ['python3', 'python'];
+  const pathEnv = getBackendEnv();
   for (const c of candidates) {
     try {
       const cmd = process.platform === 'win32' ? 'where' : 'which';
-      const result = execSync(`${cmd} ${c}`, { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }).trim().split(/\r?\n/)[0];
+      const result = execSync(`${cmd} ${c}`, {
+        encoding: 'utf-8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: pathEnv,
+      }).trim().split(/\r?\n/)[0];
       if (result && fs.existsSync(result)) return result;
     } catch { /* 命令不存在时继续尝试下一个候选 */ }
   }
@@ -94,7 +115,15 @@ function findPython(): string {
     ? ['C:\\Python314\\python.exe', 'C:\\Python312\\python.exe', 'C:\\Python311\\python.exe',
        `${process.env.LOCALAPPDATA}\\Programs\\Python\\Python314\\python.exe`,
        `${process.env.LOCALAPPDATA}\\Programs\\Python\\Python312\\python.exe`]
-    : ['/usr/bin/python3', '/usr/local/bin/python3'];
+    : process.platform === 'darwin'
+      ? [
+          '/opt/homebrew/bin/python3',
+          '/usr/local/bin/python3',
+          '/usr/bin/python3',
+          '/opt/homebrew/opt/python@3.13/bin/python3',
+          '/opt/homebrew/opt/python@3.12/bin/python3',
+        ]
+      : ['/usr/bin/python3', '/usr/local/bin/python3'];
   for (const p of commonPaths) {
     if (fs.existsSync(p)) return p;
   }
@@ -127,13 +156,9 @@ function startBackend(): void {
   const spawnOptions: Record<string, unknown> = {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-  };
-
-  // 所有模式都需要 UTF-8 和无缓冲输出
-  spawnOptions.env = {
-    ...process.env,
-    PYTHONIOENCODING: 'utf-8',
-    PYTHONUNBUFFERED: '1',
+    // 非 Windows 使用独立进程组，退出时可以连同 PyInstaller 子进程一起终止
+    detached: process.platform !== 'win32',
+    env: getBackendEnv(),
   };
 
   if (isDev) {
@@ -174,7 +199,7 @@ function startBackend(): void {
 }
 
 /**
- * 强制终止后端进程树（Windows 下 kill 子进程）
+ * 强制终止后端进程树（Windows 使用 taskkill，macOS/Linux 使用进程组信号）
  */
 function stopBackend(): void {
   if (!backendProcess) return;
@@ -183,15 +208,26 @@ function stopBackend(): void {
   log('INFO', `Stopping backend (pid=${pid})...`);
 
   // 先尝试优雅关闭
-  backendProcess.kill('SIGTERM');
+  try {
+    if (process.platform !== 'win32' && pid) {
+      process.kill(-pid, 'SIGTERM');
+    } else {
+      backendProcess.kill('SIGTERM');
+    }
+  } catch (e) {
+    log('WARN', `Graceful stop failed: ${e}`);
+    backendProcess.kill('SIGTERM');
+  }
 
-  // Windows：3秒后用 taskkill 强制终止整个进程树
+  // 3 秒后仍未退出则强制终止整个进程树
   setTimeout(() => {
     if (backendProcess) {
       log('WARN', `Force killing backend process tree (pid=${pid})`);
       try {
         if (process.platform === 'win32' && pid) {
           execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' });
+        } else if (process.platform !== 'win32' && pid) {
+          process.kill(-pid, 'SIGKILL');
         } else {
           backendProcess.kill('SIGKILL');
         }
@@ -272,12 +308,14 @@ function getFrontendUrl(): string {
 function createTray(): void {
   const iconPath = getIconPath();
   let trayIcon: Electron.NativeImage;
+  // macOS 菜单栏图标需要更高分辨率，避免 Retina 下模糊
+  const traySize = process.platform === 'darwin' ? 32 : 16;
 
   if (fs.existsSync(iconPath)) {
-    trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+    trayIcon = nativeImage.createFromPath(iconPath).resize({ width: traySize, height: traySize });
   } else {
     // fallback: 蓝色方块
-    const iconSize = 16;
+    const iconSize = traySize;
     const canvas = Buffer.alloc(iconSize * iconSize * 4);
     for (let i = 0; i < iconSize * iconSize; i++) {
       canvas[i * 4] = 0;
@@ -318,6 +356,25 @@ function createTray(): void {
       mainWindow.focus();
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+//  Application menu
+// ---------------------------------------------------------------------------
+
+function setupApplicationMenu(): void {
+  if (process.platform !== 'darwin') {
+    // 其他平台沿用无菜单栏的紧凑布局
+    Menu.setApplicationMenu(null);
+    return;
+  }
+
+  // macOS 必须有应用菜单，否则 Cmd+C / Cmd+V / Cmd+Q 等标准快捷键会失效
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'editMenu' },
+    { role: 'windowMenu' },
+  ]));
 }
 
 // ---------------------------------------------------------------------------
@@ -378,9 +435,10 @@ async function createWindow(): Promise<void> {
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
+      const hideLabel = process.platform === 'darwin' ? '隐藏窗口' : '最小化到托盘';
       const choice = dialog.showMessageBoxSync(mainWindow!, {
         type: 'question',
-        buttons: ['最小化到托盘', '退出程序'],
+        buttons: [hideLabel, '退出程序'],
         defaultId: 0,
         cancelId: 0,
         title: '关闭确认',
@@ -432,8 +490,7 @@ app.on('ready', async () => {
   log('INFO', `App ready. isDev=${isDev}, platform=${process.platform}, resourcesPath=${process.resourcesPath}`);
   log('INFO', `Icon path: ${getIconPath()} exists=${fs.existsSync(getIconPath())}`);
 
-  // 移除默认英文菜单栏（File/Edit/View/Window/Help）
-  Menu.setApplicationMenu(null);
+  setupApplicationMenu();
 
   // 创建系统托盘
   createTray();
@@ -474,9 +531,13 @@ app.on('ready', async () => {
 });
 
 app.on('window-all-closed', () => {
-  // 所有窗口关闭时直接退出
-  log('INFO', 'All windows closed, quitting');
-  quitApp();
+  // macOS 惯例：关闭窗口后应用继续驻留，可通过 Dock / 托盘重新打开
+  if (process.platform !== 'darwin') {
+    log('INFO', 'All windows closed, quitting');
+    quitApp();
+  } else {
+    log('INFO', 'All windows closed, staying in tray (macOS)');
+  }
 });
 
 app.on('activate', async () => {

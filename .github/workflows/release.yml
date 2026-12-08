@@ -95,11 +95,12 @@ jobs:
             platform: linux-x64
             arch: x64
             pyinstaller_sep: ":"
-          - os: macos-latest
+          # 后端由 PyInstaller 本机编译，必须与目标架构一致
+          - os: macos-15-intel
             platform: mac-x64
             arch: x64
             pyinstaller_sep: ":"
-          - os: macos-latest
+          - os: macos-15
             platform: mac-arm64
             arch: arm64
             pyinstaller_sep: ":"
@@ -131,6 +132,8 @@ jobs:
           cd backend
           # onedir 模式 + 显式 add-data 所有模块目录 + 根级模块
           pyinstaller --onedir --name backend_server \
+            --collect-data docx \
+            --add-data "docx_parts_marker.txt${{ matrix.pyinstaller_sep }}docx/parts" \
             --add-data "core${{ matrix.pyinstaller_sep }}core" \
             --add-data "api${{ matrix.pyinstaller_sep }}api" \
             --add-data "ai${{ matrix.pyinstaller_sep }}ai" \

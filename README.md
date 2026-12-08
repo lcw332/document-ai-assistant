@@ -113,7 +113,7 @@
 
 双击 `启动应用.bat`，自动安装依赖并启动。
 
-### 方式二：手动启动（Windows / Linux / 信创）
+### 方式二：手动启动（macOS / Windows / Linux / 信创）
 
 ```bash
 # 1. 克隆仓库
@@ -131,6 +131,16 @@ npm install
 npm run electron:dev
 ```
 
+macOS 推荐通过 Homebrew 准备运行环境（.doc/.wps 转换与 PDF 导出依赖 LibreOffice）：
+
+```bash
+brew install python@3.12 node
+brew install --cask libreoffice
+
+# 安装项目自带的公文字体（可选，安装后 Word/Pages 才能正确预览）
+cp TTF/*.ttf TTF/*.TTF ~/Library/Fonts/ 2>/dev/null
+```
+
 ### 环境要求
 
 | 依赖 | 版本 | 说明 |
@@ -141,10 +151,14 @@ npm run electron:dev
 ### 构建桌面安装包
 
 ```bash
-# Windows
+# macOS 建议先创建虚拟环境（Homebrew Python 默认不允许全局 pip 安装）
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 本地预览：按当前平台和架构构建
 cd frontend
 npm run electron:build:preview
-# 输出: frontend/release/AI公文智能优化助手 Setup X.X.X.exe
+# Windows 输出 .exe；macOS 输出 .dmg；Linux 输出 AppImage / deb
 
 # Linux x86_64 (需在 Linux 环境执行)
 npm run electron:build:linux
@@ -152,7 +166,20 @@ npm run electron:build:linux
 
 # Linux ARM64 (鲲鹏/飞腾，需在对应架构执行)
 npm run electron:build:linux:arm64
+
+# macOS Apple Silicon（M 系列）
+npm run electron:build:mac
+# 输出: frontend/release/doc-optimizer-vX.X.X-mac-arm64.dmg
+
+# macOS Intel
+npm run electron:build:mac:x64
+# 输出: frontend/release/doc-optimizer-vX.X.X-mac-x64.dmg
 ```
+
+> macOS 本地构建会执行 ad-hoc 签名，可直接运行。分发给其他用户时仍建议配置
+> Apple Developer 证书并完成公证（notarization），否则首次打开需要在
+> 「系统设置 → 隐私与安全性」中允许，或执行
+> `xattr -dr com.apple.quarantine "/Applications/AI公文智能优化助手.app"`。
 
 ### 信创环境部署指南
 

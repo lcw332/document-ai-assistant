@@ -7,6 +7,7 @@ OpenAI Provider implementation.
 """
 
 import json
+import uuid
 import httpx
 from typing import Any
 
@@ -25,9 +26,18 @@ class OpenAIProvider(AIProvider):
         self.model = model or "gpt-4o-mini"
         self.max_retries = kwargs.get("max_retries", 5)
         self.timeout = kwargs.get("timeout", 60.0)
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "User-Agent": "AI-Document-Assistant/1.6.1",
+        }
+        # OpenCode Go 网关要求客户端提供稳定的会话 ID，用于路由和提示缓存
+        if "opencode.ai" in self.base_url:
+            headers["x-opencode-session"] = uuid.uuid4().hex
+
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
-            headers={"Authorization": f"Bearer {self.api_key}"},
+            headers=headers,
             timeout=httpx.Timeout(self.timeout, connect=10.0),
         )
 

@@ -14,7 +14,9 @@
     "electron:dev": "concurrently \"vite\" \"tsc -p tsconfig.electron.json && electron .\"",
     "electron:compile": "tsc -p tsconfig.electron.json",
     "electron:build": "cd .. && python build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --win --x64",
-    "electron:build:preview": "cd .. && python build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --win --x64 --publish=never",
+    "electron:build:preview": "node scripts/build-backend.js && vite build && tsc -p tsconfig.electron.json && electron-builder --publish=never",
+    "electron:build:mac": "cd .. && python3 build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --mac --arm64 --publish=never",
+    "electron:build:mac:x64": "cd .. && python3 build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --mac --x64 --publish=never",
     "electron:build:linux": "cd .. && python3 build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --linux --x64 --publish=never",
     "electron:build:linux:arm64": "cd .. && python3 build_backend.py && cd frontend && vite build && tsc -p tsconfig.electron.json && electron-builder --linux --arm64 --publish=never"
   },
@@ -96,9 +98,13 @@
       "target": [
         "dmg"
       ],
-      "artifactName": "doc-optimizer-v${version}-${arch}.${ext}",
-      "category": "public.app-category.productivity"
+      "artifactName": "doc-optimizer-v${version}-mac-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
+    "afterPack": "scripts/after-pack.js",
     "extraResources": [
       {
         "from": "dist-resources/backend/backend_server",

@@ -5,7 +5,7 @@
 """
 后端一键构建脚本
 
-将 Python 后端通过 PyInstaller 打包为独立 exe，
+将 Python 后端通过 PyInstaller 打包为独立可执行文件（Windows / macOS / Linux），
 并复制静态资源到 frontend/dist-resources/backend/ 供 electron-builder 使用。
 
 用法：python build_backend.py
@@ -151,6 +151,12 @@ if __name__ == "__main__":
     install_deps()
     build_exe()
     copy_resources()
+    if sys.platform == "darwin":
+        next_step = "npm run electron:build:mac"
+    elif sys.platform == "win32":
+        next_step = "npm run electron:build:preview"
+    else:
+        next_step = "npm run electron:build:linux"
     print("\n" + "=" * 60)
-    print("  后端构建成功！可以运行 npm run electron:build:preview 打包安装程序。")
+    print(f"  后端构建成功！可以在 frontend/ 目录运行 {next_step} 打包安装程序。")
     print("=" * 60)

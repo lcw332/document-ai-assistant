@@ -260,7 +260,7 @@ export default function About() {
               公文标准字体下载
             </CardTitle>
             <CardDescription>
-              GB/T 9704 标准要求的公文字体，下载后双击安装即可
+              GB/T 9704 标准要求的公文字体，下载后按系统提示安装
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -300,7 +300,7 @@ export default function About() {
                   <p className="font-medium mb-1">安装说明：</p>
                   <ol className="list-decimal ml-4 space-y-1">
                     <li>下载字体文件（.ttf）</li>
-                    <li>双击字体文件，点击「安装」按钮</li>
+                    <li>双击字体文件，按提示安装（Windows 点击「安装」，macOS 在「字体册」中点击「安装字体」）</li>
                     <li>重启 Word/WPS 后即可使用</li>
                   </ol>
                 </div>

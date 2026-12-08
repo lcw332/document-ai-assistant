@@ -16,7 +16,6 @@ import signal
 import socket
 import subprocess
 import sys
-from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -39,30 +38,66 @@ DEFAULT_PORT = 8765
 
 
 def _find_pid_on_port(port: int) -> int | None:
-    """查找占用指定端口的进程 PID (仅 Windows)。"""
-    if sys.platform != "win32":
-        return None
+    """查找占用指定端口的进程 PID（Windows / macOS / Linux）。"""
     try:
-        output = subprocess.check_output(
-            ["netstat", "-ano"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-        for line in output.splitlines():
-            if f":{port}" in line and "LISTENING" in line:
-                parts = line.split()
-                pid = int(parts[-1])
-                if pid > 0:
-                    return pid
+        if sys.platform == "win32":
+            output = subprocess.check_output(
+                ["netstat", "-ano"],
+                text=True,
+                stderr=subprocess.DEVNULL,
+            )
+            for line in output.splitlines():
+                if f":{port}" in line and "LISTENING" in line:
+                    parts = line.split()
+                    pid = int(parts[-1])
+                    if pid > 0:
+                        return pid
+        else:
+            # macOS / Linux 通常自带 lsof；Linux 无 lsof 时回退到 fuser
+            try:
+                output = subprocess.check_output(
+                    ["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                )
+                pids = [int(p) for p in output.split() if p.strip().isdigit()]
+                if pids:
+                    return pids[0]
+            except (FileNotFoundError, subprocess.CalledProcessError):
+                output = subprocess.check_output(
+                    ["fuser", f"{port}/tcp"],
+                    text=True,
+                    stderr=subprocess.DEVNULL,
+                )
+                pids = [int(p) for p in output.split() if p.strip().isdigit()]
+                if pids:
+                    return pids[0]
     except Exception:
         pass
     return None
 
 
 def _kill_pid(pid: int) -> bool:
-    """强制终止指定 PID 及其子进程树 (仅 Windows)。"""
+    """强制终止指定 PID 及其子进程树。"""
     if sys.platform != "win32":
-        return False
+        try:
+            os.kill(pid, signal.SIGTERM)
+            # 给进程短暂时间优雅退出，超时后改用 SIGKILL
+            import time
+
+            for _ in range(20):
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    return True
+                time.sleep(0.1)
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            return True
+        except (ProcessLookupError, PermissionError, OSError):
+            return False
     try:
         subprocess.run(
             ["taskkill", "/F", "/T", "/PID", str(pid)],
@@ -110,6 +145,25 @@ def _check_and_free_port(port: int, force: bool) -> None:
             print(f"[startup] WARNING: 无法终止 PID {pid}，尝试直接启动...", file=sys.stderr)
     else:
         print(f"[startup] --force: 端口 {port} 被占用但无法确定 PID，尝试直接启动...", file=sys.stderr)
+
+
+def _resolve_bind_host(cli_host: str | None = None) -> str:
+    """确定监听地址：命令行参数 > 网络配置 > 默认本机地址。"""
+    if cli_host:
+        return cli_host
+
+    from config import APP_DATA_DIR
+
+    cfg_path = APP_DATA_DIR / "network_config.json"
+    try:
+        if cfg_path.exists():
+            import json as _json
+
+            cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
+            return "0.0.0.0" if cfg.get("web_access_enabled", False) else HOST
+    except Exception:
+        pass
+    return HOST
 
 
 def _setup_signal_handlers() -> None:
@@ -271,19 +325,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # 确定绑定地址：命令行参数 > 配置文件 > 默认值
-    bind_host = args.host
-    if not bind_host:
-        try:
-            cfg_path = Path(__file__).resolve().parent.parent / "data" / "network_config.json"
-            if cfg_path.exists():
-                import json as _json
-
-                cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
-                bind_host = "0.0.0.0" if cfg.get("web_access_enabled", True) else HOST
-            else:
-                bind_host = "0.0.0.0"  # 默认开启网页访问
-        except Exception:
-            bind_host = HOST
+    bind_host = _resolve_bind_host(args.host)
 
     _setup_signal_handlers()
     _check_and_free_port(args.port, force=args.force)

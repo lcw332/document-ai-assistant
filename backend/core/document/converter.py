@@ -82,6 +82,7 @@ def convert_to_docx(file_path: Path, output_dir: Path) -> Path:
         raise RuntimeError(
             "文档转换失败：未检测到 Microsoft Word、WPS Office 或 LibreOffice。\n"
             "Windows: 请安装 Word 或 WPS。\n"
+            "macOS: 请安装 LibreOffice（brew install --cask libreoffice）。\n"
             "Linux: 请安装 LibreOffice（sudo apt install libreoffice-common）。"
         )
 
@@ -207,6 +208,8 @@ def _try_libreoffice(file_path: Path, output_path: Path) -> bool:
             "/usr/bin/soffice",
             "/opt/libreoffice/program/soffice",
             "/usr/local/bin/libreoffice",
+            "/opt/homebrew/bin/soffice",
+            "/Applications/LibreOffice.app/Contents/MacOS/soffice",
         ]:
             if Path(candidate).exists():
                 lo_cmd = candidate

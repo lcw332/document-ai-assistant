@@ -24,14 +24,16 @@ if getattr(sys, "frozen", False):
 
 import argparse
 import uvicorn
-from main import app, _check_and_free_port, _setup_signal_handlers, HOST, DEFAULT_PORT
+from main import app, _check_and_free_port, _resolve_bind_host, _setup_signal_handlers, DEFAULT_PORT
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="AI 公文智能优化助手后端")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="监听端口")
     parser.add_argument("--force", action="store_true", help="端口被占用时自动杀死旧进程")
+    parser.add_argument("--host", type=str, default=None, help="绑定地址（覆盖配置文件）")
     args = parser.parse_args()
 
+    bind_host = _resolve_bind_host(args.host)
     _setup_signal_handlers()
     _check_and_free_port(args.port, force=args.force)
-    uvicorn.run(app, host=HOST, port=args.port)
+    uvicorn.run(app, host=bind_host, port=args.port)

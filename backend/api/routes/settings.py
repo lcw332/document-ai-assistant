@@ -12,11 +12,10 @@ import socket
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from pathlib import Path
 
 from api.schemas.api_models import RuleTypeResponse
 from core.rules.engine import RuleEngine
-from config import BASE_DIR
+from config import APP_DATA_DIR, BASE_DIR
 
 router = APIRouter()
 
@@ -102,7 +101,7 @@ def _get_font_description(filename: str) -> str:
 #  网络访问设置（局域网共享）
 # ---------------------------------------------------------------------------
 
-_NETWORK_CONFIG_FILE = Path(__file__).resolve().parent.parent.parent / "data" / "network_config.json"
+_NETWORK_CONFIG_FILE = APP_DATA_DIR / "network_config.json"
 
 
 def _load_network_config() -> dict:
@@ -112,7 +111,7 @@ def _load_network_config() -> dict:
             return json.loads(_NETWORK_CONFIG_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    return {"web_access_enabled": True, "port": 8765}
+    return {"web_access_enabled": False, "port": 8765}
 
 
 def _save_network_config(config: dict) -> None:

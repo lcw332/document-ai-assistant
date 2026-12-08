@@ -11,7 +11,7 @@ PDF 双输出服务（原创实现，跨平台最佳努力）。
   3. 均不可用时抛出带指引的错误信息
 
 LibreOffice 位置发现顺序：环境变量 LIBREOFFICE_PATH → PATH 中的 soffice/libreoffice
-→ Windows 常见安装目录。
+→ Windows / macOS 常见安装目录。
 """
 
 from __future__ import annotations
@@ -23,9 +23,13 @@ from pathlib import Path
 
 logger = logging.getLogger("official_doc_ai")
 
-_WINDOWS_LO_CANDIDATES = (
+_LO_CANDIDATES = (
     r"C:\Program Files\LibreOffice\program\soffice.exe",
     r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    "/opt/homebrew/bin/soffice",
+    "/usr/local/bin/soffice",
+    "/usr/bin/soffice",
 )
 
 
@@ -38,7 +42,7 @@ def find_libreoffice() -> str | None:
         found = shutil.which(name)
         if found:
             return found
-    for candidate in _WINDOWS_LO_CANDIDATES:
+    for candidate in _LO_CANDIDATES:
         if Path(candidate).exists():
             return candidate
     return None
@@ -120,5 +124,6 @@ def convert_docx_to_pdf(docx_path: str | Path, out_dir: str | Path | None = None
 
     raise RuntimeError(
         "未找到 PDF 转换器。请安装 LibreOffice（推荐，跨平台开源）"
-        "或 docx2pdf（Windows + MS Word），或在环境变量 LIBREOFFICE_PATH 中指定 soffice 路径。"
+        "（macOS: brew install --cask libreoffice）或 docx2pdf（Windows/macOS + MS Word），"
+        "或在环境变量 LIBREOFFICE_PATH 中指定 soffice 路径。"
     )
