@@ -14,6 +14,8 @@ import TemplateRules from './pages/TemplateRules';
 import Rules from './pages/Rules';
 import AISettings from './pages/AISettings';
 import About from './pages/About';
+import RedHeaderLibrary from './pages/RedHeaderLibrary';
+import SealLibrary from './pages/SealLibrary';
 import A4Preview from './pages/A4Preview';
 import ImportTemplate from './pages/ImportTemplate';
 import EnhancedA4Preview from './pages/EnhancedA4Preview';
@@ -35,6 +37,8 @@ export default function App() {
               <Route path="/templates/import" element={<ImportTemplate />} />
               <Route path="/templates/:templateId/rules" element={<TemplateRules />} />
               <Route path="/rules" element={<Rules />} />
+              <Route path="/resources/red-headers" element={<RedHeaderLibrary />} />
+              <Route path="/resources/seals" element={<SealLibrary />} />
               <Route path="/settings/ai" element={<AISettings />} />
               <Route path="/document/preview" element={<A4Preview />} />
               <Route path="/document/enhanced-preview" element={<EnhancedA4Preview />} />

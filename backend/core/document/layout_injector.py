@@ -33,16 +33,27 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
     """
     try:
         from docx import Document
-        from docx.shared import Pt, RGBColor
+        from docx.shared import Mm, Pt, RGBColor
         from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
         from docx.oxml.ns import qn
         from docx.oxml import OxmlElement
-        from core.document.font_utils import set_run_font
+        from core.document.font_utils import BODY_FONT, TITLE_FONT, set_run_font
 
         doc = Document(output_path)
         org_name = header_config.get("org_name", "")
         doc_number = header_config.get("doc_number", "")
         signer = header_config.get("signer", "")
+        copy_number = header_config.get("copy_number", "")
+        secret_level = header_config.get("secret_level", "")
+        secrecy_period = header_config.get("secrecy_period", "")
+        urgency = header_config.get("urgency", "")
+        header_color = (header_config.get("header_color") or "#E00000").lstrip("#")
+        font_family = header_config.get("font_family") or TITLE_FONT
+        font_size_pt = int(header_config.get("font_size_pt") or 30)
+        org_top_mm = int(header_config.get("org_top_mm") or 35)
+        line_color = (header_config.get("line_color") or "#E00000").lstrip("#")
+        line_thickness_pt = int(header_config.get("line_thickness_pt") or 2)
+        line_gap_mm = int(header_config.get("line_gap_mm") or 4)
 
         if not org_name:
             return
@@ -52,17 +63,39 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
 
         # === 按正确顺序插入（从文档最前面开始） ===
 
+        # 0. 份号 / 密级和保密期限 / 紧急程度（版心左上角，自上而下）
+        top_lines = 0
+        header_meta = []
+        if copy_number:
+            header_meta.append(copy_number)
+        if secret_level:
+            header_meta.append(f"{secret_level}★{secrecy_period}" if secrecy_period else secret_level)
+        if urgency:
+            header_meta.append(urgency)
+        for text in header_meta:
+            p_meta = doc.add_paragraph()
+            p_meta.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            run_meta = p_meta.add_run(text)
+            run_meta.font.name = "黑体"
+            run_meta.font.size = Pt(16)
+            p_meta.paragraph_format.line_spacing = Pt(28.95)
+            p_meta.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+            _insert_before(p_meta, first_p, body)
+            top_lines += 1
+
         # 1. 发文机关标志：红色 30pt 方正小标宋简体 居中（最顶部）
         p_org = doc.add_paragraph()
         p_org.alignment = WD_ALIGN_PARAGRAPH.CENTER
         run_org = p_org.add_run(org_name)
-        from core.document.font_utils import TITLE_FONT, BODY_FONT
 
-        set_run_font(run_org, TITLE_FONT)
-        run_org.font.size = Pt(30)
-        run_org.font.color.rgb = RGBColor(0xE0, 0x00, 0x00)
+        set_run_font(run_org, font_family)
+        run_org.font.size = Pt(font_size_pt)
+        run_org.font.color.rgb = RGBColor.from_string(header_color)
         p_org.paragraph_format.line_spacing = Pt(28.95)
         p_org.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+        # 发文机关标志上边缘至版心上边缘 35mm（扣除上方份号/密级/紧急程度占用）
+        remaining_top_mm = max(0.0, org_top_mm - top_lines * 10.2)
+        p_org.paragraph_format.space_before = Mm(remaining_top_mm)
         _insert_before(p_org, first_p, body)
 
         # 2. 空二行（保持版头与发文字号之间的间距）
@@ -117,10 +150,13 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
             # Tab 字符
             p_num.add_run("\t")
 
-            # 签发人（右）
-            run_signer = p_num.add_run(f"签发人：{signer}")
-            set_run_font(run_signer, BODY_FONT)
-            run_signer.font.size = Pt(16)
+            # 签发人（右）：标签仿宋，姓名楷体
+            run_signer_label = p_num.add_run("签发人：")
+            set_run_font(run_signer_label, BODY_FONT)
+            run_signer_label.font.size = Pt(16)
+            run_signer_name = p_num.add_run(signer)
+            set_run_font(run_signer_name, "楷体_GB2312")
+            run_signer_name.font.size = Pt(16)
 
             _insert_before(p_num, first_p, body)
         elif doc_number:
@@ -137,9 +173,12 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
             # 仅有签发人：右对齐
             p_signer = doc.add_paragraph()
             p_signer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            run_signer = p_signer.add_run(f"签发人：{signer}")
-            set_run_font(run_signer, BODY_FONT)
-            run_signer.font.size = Pt(16)
+            run_signer_label = p_signer.add_run("签发人：")
+            set_run_font(run_signer_label, BODY_FONT)
+            run_signer_label.font.size = Pt(16)
+            run_signer_name = p_signer.add_run(signer)
+            set_run_font(run_signer_name, "楷体_GB2312")
+            run_signer_name.font.size = Pt(16)
             p_signer.paragraph_format.line_spacing = Pt(28.95)
             p_signer.paragraph_format.line_spacing_rule = WD_LINE_SPACING.EXACTLY
             _insert_before(p_signer, first_p, body)
@@ -151,8 +190,8 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
         pBdr = OxmlElement("w:pBdr")
         bottom = OxmlElement("w:bottom")
         bottom.set(qn("w:val"), "single")
-        bottom.set(qn("w:sz"), "15")
-        bottom.set(qn("w:color"), "E00000")
+        bottom.set(qn("w:sz"), str(max(1, line_thickness_pt * 8)))
+        bottom.set(qn("w:color"), line_color)
         bottom.set(qn("w:space"), "1")
         pBdr.append(bottom)
         pPr.append(pBdr)
@@ -160,6 +199,7 @@ def _inject_header_to_docx(output_path: str, header_config: dict) -> None:
         spacing.set(qn("w:line"), "60")  # 3pt 高度
         spacing.set(qn("w:lineRule"), "exact")
         pPr.append(spacing)
+        p_border.paragraph_format.space_before = Mm(line_gap_mm)
         _insert_before(p_border, first_p, body)
 
         doc.save(output_path)

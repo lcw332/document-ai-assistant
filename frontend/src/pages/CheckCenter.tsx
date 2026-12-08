@@ -12,15 +12,17 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Download, Loader2, CheckSquare, Square, FileText,
   AlertCircle, AlertTriangle, Info, Sparkles, Send,
-  Zap, Cpu, Settings2, ShieldAlert, FileDown,
+  Zap, Cpu, Settings2, ShieldAlert, FileDown, History, RotateCcw, Trash2,
 } from 'lucide-react';
 import PageHeader from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { apiClient, downloadFile } from '@/api/client';
 import { runCheck } from '@/api/check';
+import { deleteVersion, listVersions, restoreVersion, type DocumentVersionItem } from '@/api/versions';
 import { useToast } from '@/components/ui/toast';
 import { detectActiveAI, type AIStatus } from '@/lib/ai-status';
 import A4PreviewModal from '@/components/A4PreviewModal';
@@ -93,6 +95,19 @@ function getErrorExplanation(raw: string): { title: string; cause: string; fix: 
   return null;
 }
 
+function formatSize(bytes: number): string {
+  if (!bytes) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function formatTime(value: string | null): string {
+  if (!value) return '';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString('zh-CN', { hour12: false });
+}
+
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
@@ -120,6 +135,10 @@ export default function CheckCenter() {
   const [isApplying, setIsApplying] = useState(false);
   const [isOptimized, setIsOptimized] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showHistory, setShowHistory] = useState(false);
+  const [versions, setVersions] = useState<DocumentVersionItem[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionActionId, setVersionActionId] = useState<number | null>(null);
 
   // AI 分析状态
   const [aiResult, setAiResult] = useState<AIResult | null>(null);
@@ -266,6 +285,66 @@ export default function CheckCenter() {
   };
 
   /* ---- 修复操作 ---- */
+  const loadVersions = async (id: number) => {
+    setVersionsLoading(true);
+    try {
+      const r = await listVersions(id);
+      setVersions(r.items);
+    } catch (e: unknown) {
+      const err = (e && typeof e === 'object') ? e as Record<string, any> : {};
+      showError('历史加载失败', err.response?.data?.detail || '请稍后重试');
+    } finally {
+      setVersionsLoading(false);
+    }
+  };
+
+  const openHistory = () => {
+    if (!docId) return;
+    setShowHistory(true);
+    void loadVersions(docId);
+  };
+
+  const handleRestoreVersion = async (version: DocumentVersionItem) => {
+    if (!docId) return;
+    if (!await confirm('恢复版本', `确认恢复到「${version.version === 0 ? '原件' : `v${version.version}`}」？当前内容会生成一个新版本，历史不会丢失。`)) return;
+    setVersionActionId(version.id);
+    try {
+      const r = await restoreVersion(docId, version.id);
+      success('已恢复', r.message);
+      setIsOptimized(true);
+      setA4RefreshKey(k => k + 1);
+      await refreshCheckResults(docId);
+      await loadVersions(docId);
+    } catch (e: unknown) {
+      const err = (e && typeof e === 'object') ? e as Record<string, any> : {};
+      showError('恢复失败', err.response?.data?.detail || '请稍后重试');
+    } finally {
+      setVersionActionId(null);
+    }
+  };
+
+  const handleDownloadVersion = (version: DocumentVersionItem) => {
+    if (!docId) return;
+    const name = version.version === 0 ? '原件.docx' : `v${version.version}.docx`;
+    void downloadFile(`/api/documents/${docId}/versions/${version.id}/download`, name);
+  };
+
+  const handleDeleteVersion = async (version: DocumentVersionItem) => {
+    if (!docId || version.version === 0) return;
+    if (!await confirm('删除版本', `确认删除 v${version.version}？该文件将被永久删除。`)) return;
+    setVersionActionId(version.id);
+    try {
+      await deleteVersion(docId, version.id);
+      success('已删除', `v${version.version}`);
+      await loadVersions(docId);
+    } catch (e: unknown) {
+      const err = (e && typeof e === 'object') ? e as Record<string, any> : {};
+      showError('删除失败', err.response?.data?.detail || '请稍后重试');
+    } finally {
+      setVersionActionId(null);
+    }
+  };
+
   const refreshCheckResults = async (id: number) => {
     try {
       await runCheck(id, documentType || undefined);
@@ -274,6 +353,7 @@ export default function CheckCenter() {
     }
     await fetchResults(id);
     setSelectedIds(new Set());
+    if (showHistory) void loadVersions(id);
   };
 
   const handleApplyAll = async () => {
@@ -462,6 +542,11 @@ export default function CheckCenter() {
           {isOptimized && (
             <Button variant="outline" onClick={handleDownload}>
               <Download className="h-4 w-4 mr-1" />下载优化文档
+            </Button>
+          )}
+          {docId && (
+            <Button variant="outline" onClick={openHistory}>
+              <History className="h-4 w-4 mr-1" />优化历史
             </Button>
           )}
           {docId && (
@@ -854,6 +939,79 @@ export default function CheckCenter() {
           </div>
         </div>
       </div>
+
+      {/* 优化历史 */}
+      <Dialog open={showHistory} onOpenChange={setShowHistory}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-5 w-5 text-accent" />
+              优化历史
+            </DialogTitle>
+          </DialogHeader>
+
+          {versionsLoading ? (
+            <div className="flex items-center justify-center py-12 text-primary-500">
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" />加载历史版本
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {versions.map((version, idx) => (
+                <div
+                  key={`${version.id}-${version.version}`}
+                  className={`relative flex items-start gap-3 rounded-xl border p-3 ${version.is_current ? 'border-accent bg-accent-light/20' : 'border-primary-100 bg-white'}`}
+                >
+                  <div className="flex w-16 shrink-0 flex-col items-center gap-1">
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${version.version === 0 ? 'bg-primary-100 text-primary-600' : 'bg-accent text-white'}`}>
+                      {version.version === 0 ? '原件' : `v${version.version}`}
+                    </span>
+                    {idx < versions.length - 1 && <span className="mt-1 h-8 w-px bg-primary-200" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-primary-900">{version.change_summary || '优化版本'}</span>
+                      {version.is_current && <Badge className="bg-status-success-bg text-status-success">当前</Badge>}
+                    </div>
+                    <p className="mt-1 text-[11px] text-primary-400">
+                      {formatTime(version.created_at)} · {formatSize(version.size)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => handleDownloadVersion(version)} title="下载">
+                      <Download className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleRestoreVersion(version)}
+                      disabled={version.is_current || versionActionId === version.id}
+                      title="恢复到此版本"
+                    >
+                      {versionActionId === version.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
+                    </Button>
+                    {version.version !== 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => handleDeleteVersion(version)}
+                        disabled={versionActionId === version.id}
+                        title="删除版本"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-2 flex justify-end">
+            <Button variant="outline" onClick={() => setShowHistory(false)}>关闭</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* A4 预览弹窗 */}
       {showA4Preview && docId && (

@@ -121,8 +121,26 @@ export interface A4PageRendererProps {
   stamp?: boolean;
   stampImage?: string;
   stampPage?: number;
+  stampWidthMm?: number;
+  stampHeightMm?: number;
+  stampOffsetXMm?: number;
+  stampOffsetYMm?: number;
   zoom?: number;
-  headerConfig?: { enabled: boolean; orgName: string; docNumber: string; signer: string };
+  headerConfig?: {
+    enabled: boolean;
+    orgName: string;
+    docNumber: string;
+    signer: string;
+    copyNumber?: string;
+    secretLevel?: string;
+    secrecyPeriod?: string;
+    urgency?: string;
+    headerColor?: string;
+    fontFamily?: string;
+    fontSizePt?: number;
+    lineColor?: string;
+    lineThicknessPt?: number;
+  };
   footerNoteConfig?: { enabled: boolean; cc: string; printer: string; printDate: string };
 }
 
@@ -334,6 +352,7 @@ export default function A4PageRenderer(props: A4PageRendererProps) {
     heading3FontFamily = '仿宋_GB2312', heading3FontSize = 16, heading3Bold = true,
     pageNumberShow = true, pageNumberPosition = 'center', pageNumberFont = '宋体',
     firstParaBold = false, stamp = false, stampImage, stampPage = 0,
+    stampWidthMm = 40, stampHeightMm = 40, stampOffsetXMm = 30, stampOffsetYMm = 25,
     zoom = 100,
     headerConfig, footerNoteConfig,
   } = props;
@@ -425,7 +444,27 @@ export default function A4PageRenderer(props: A4PageRendererProps) {
     if (!headerConfig?.enabled) return null;
     return (
       <div className="a4-header-section">
-        {headerConfig.orgName && <p className="a4-header-org">{headerConfig.orgName}</p>}
+        {(headerConfig.copyNumber || headerConfig.secretLevel || headerConfig.urgency) && (
+          <div className="space-y-0.5 text-left text-[16px] leading-[28.95px] text-foreground">
+            {headerConfig.copyNumber && <div>{headerConfig.copyNumber}</div>}
+            {headerConfig.secretLevel && (
+              <div>{headerConfig.secretLevel}{headerConfig.secrecyPeriod ? `★${headerConfig.secrecyPeriod}` : ''}</div>
+            )}
+            {headerConfig.urgency && <div>{headerConfig.urgency}</div>}
+          </div>
+        )}
+        {headerConfig.orgName && (
+          <p
+            className="a4-header-org"
+            style={{
+              color: headerConfig.headerColor || '#e00000',
+              fontFamily: headerConfig.fontFamily ? `'${headerConfig.fontFamily}', serif` : undefined,
+              fontSize: headerConfig.fontSizePt ? `${headerConfig.fontSizePt}px` : undefined,
+            }}
+          >
+            {headerConfig.orgName}
+          </p>
+        )}
         {(headerConfig.docNumber || headerConfig.signer) && (
           <div className={`a4-header-meta${headerConfig.signer ? ' a4-header-meta--with-signer' : ''}`}>
             <span>{headerConfig.docNumber}</span>
@@ -437,7 +476,13 @@ export default function A4PageRenderer(props: A4PageRendererProps) {
             )}
           </div>
         )}
-        <div className="a4-header-separator" />
+        <div
+          className="a4-header-separator"
+          style={{
+            borderBottomColor: headerConfig.lineColor || '#e00000',
+            borderBottomWidth: `${headerConfig.lineThicknessPt || 2}px`,
+          }}
+        />
       </div>
     );
   }, [headerConfig]);
@@ -516,9 +561,9 @@ export default function A4PageRenderer(props: A4PageRendererProps) {
             return stampImage ? (
               <img src={stampImage} alt="印章" style={{
                 position: 'absolute',
-                right: `calc(var(--margin-right, 26mm) + 15mm)`,
-                bottom: `calc(var(--margin-bottom, 35mm) + 25mm)`,
-                width: '40mm', height: '40mm',
+                right: `calc(var(--margin-right, 26mm) + ${stampOffsetXMm}mm)`,
+                bottom: `calc(var(--margin-bottom, 35mm) + ${stampOffsetYMm}mm)`,
+                width: `${stampWidthMm}mm`, height: `${stampHeightMm}mm`,
                 opacity: 0.85, pointerEvents: 'none',
               }} />
             ) : (

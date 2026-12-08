@@ -21,7 +21,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import documents, check, optimize, ai, settings, templates, rules, template_download, office, workspace
+from api.routes import documents, check, optimize, ai, settings, templates, rules, template_download, office, workspace, resources, versions
 from api.routes import auth as auth_route
 from auth import AuthMiddleware, init_auth
 from db.database import init_db
@@ -214,6 +214,8 @@ app.include_router(template_download.router, prefix="/api/template", tags=["temp
 app.include_router(office.router, prefix="/api/office", tags=["office"])
 app.include_router(auth_route.router, prefix="/api/auth", tags=["auth"])
 app.include_router(workspace.router, tags=["workspace"])
+app.include_router(resources.router)
+app.include_router(versions.router)
 
 
 @app.on_event("startup")

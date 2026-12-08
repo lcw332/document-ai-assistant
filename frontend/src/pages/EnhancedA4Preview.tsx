@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { apiClient } from '@/api/client';
+import { listRedHeaders, listSeals, type RedHeaderProfile, type Seal } from '@/api/resources';
 import { downloadFromPost, buildPreviewPayload } from '@/lib/download';
 import A4PageRenderer from '@/components/A4PageRenderer';
 import {
@@ -131,12 +132,16 @@ function TextField({ label, value, onChange, placeholder, hint }: {
 /*  设置面板 / 规则预览（模块级组件，props 传参，避免渲染期创建组件）      */
 /* ------------------------------------------------------------------ */
 
-function SettingsPanel({ config, patch, reset, showAdvanced, setShowAdvanced }: {
+function SettingsPanel({ config, patch, reset, showAdvanced, setShowAdvanced, redHeaders, sealOptions, onApplyRedHeader, onApplySeal }: {
   config: DocumentConfig;
   patch: (partial: Partial<DocumentConfig>) => void;
   reset: () => void;
   showAdvanced: boolean;
   setShowAdvanced: (v: boolean) => void;
+  redHeaders: RedHeaderProfile[];
+  sealOptions: Seal[];
+  onApplyRedHeader: (id: string) => void;
+  onApplySeal: (id: string) => void;
 }) {
   const cfg = config;
   const p = patch;
@@ -214,6 +219,19 @@ function SettingsPanel({ config, patch, reset, showAdvanced, setShowAdvanced }: 
             </label>
             {cfg.header.enabled && (
               <div className="space-y-2 ml-1 pl-3 border-l-2 border-primary-100">
+                {redHeaders.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-[10px] text-primary-600 w-14 shrink-0">红头档案</label>
+                    <select
+                      defaultValue=""
+                      onChange={e => { if (e.target.value) onApplyRedHeader(e.target.value); e.currentTarget.value = ''; }}
+                      className="flex-1 border border-primary-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-accent"
+                    >
+                      <option value="">选择档案并套用…</option>
+                      {redHeaders.map(p => <option key={p.id} value={p.id}>{p.name}{p.is_default ? '（默认）' : ''}</option>)}
+                    </select>
+                  </div>
+                )}
                 <TextField label="发文机关" value={cfg.header.orgName} onChange={v => p({ header: { ...cfg.header, orgName: v } })} placeholder="国务院办公厅文件" hint="红色方正小标宋居中" />
                 <TextField label="发文字号" value={cfg.header.docNumber} onChange={v => p({ header: { ...cfg.header, docNumber: v } })} placeholder="国办发〔2026〕1号" hint="国办发〔2026〕1号" />
                 <TextField label="签发人" value={cfg.header.signer} onChange={v => p({ header: { ...cfg.header, signer: v } })} placeholder="张三" hint="仅上行文" />
@@ -252,6 +270,19 @@ function SettingsPanel({ config, patch, reset, showAdvanced, setShowAdvanced }: 
             </label>
             {cfg.special.stamp && (
               <div className="ml-6 mt-2 space-y-2 p-2 bg-primary-50 rounded">
+                {sealOptions.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <label className="text-[10px] text-primary-600 w-14 shrink-0">印章库</label>
+                    <select
+                      defaultValue=""
+                      onChange={e => { if (e.target.value) onApplySeal(e.target.value); e.currentTarget.value = ''; }}
+                      className="flex-1 border border-primary-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-accent"
+                    >
+                      <option value="">选择印章…</option>
+                      {sealOptions.map(s => <option key={s.id} value={s.id}>{s.name}{s.is_default ? '（默认）' : ''}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="text-[10px] text-primary-600 block mb-1">上传印章图片（透明底 PNG）</label>
                   <input type="file" accept="image/png" onChange={e => {
@@ -274,6 +305,24 @@ function SettingsPanel({ config, patch, reset, showAdvanced, setShowAdvanced }: 
                   <input type="number" value={cfg.special.stampPage} onChange={e => p({ special: { ...cfg.special, stampPage: parseInt(e.target.value) || 0 } })} min={0} className="w-16 border border-primary-200 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-accent" />
                   <span className="text-[10px] text-primary-400">0 = 最后一页</span>
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ['stampWidthMm', '宽度(mm)'],
+                    ['stampHeightMm', '高度(mm)'],
+                    ['stampOffsetXMm', '右偏移(mm)'],
+                    ['stampOffsetYMm', '下偏移(mm)'],
+                  ] as const).map(([key, label]) => (
+                    <div key={key} className="flex items-center gap-1.5">
+                      <label className="text-[10px] text-primary-600 flex-1">{label}</label>
+                      <input type="number" value={cfg.special[key]} onChange={e => p({ special: { ...cfg.special, [key]: parseInt(e.target.value) || 0 } })} className="w-14 border border-primary-200 rounded px-1.5 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-accent" />
+                    </div>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-[10px] text-primary-600">
+                  <input type="checkbox" checked={cfg.special.stampApplyOverDate} onChange={e => p({ special: { ...cfg.special, stampApplyOverDate: e.target.checked } })} />
+                  印章压成文日期
+                </label>
+                <p className="text-[10px] text-primary-400">默认印章和位置来自「公文资源 → 印章库」，可在此临时调整。</p>
               </div>
             )}
           </SettingsSection>
@@ -358,6 +407,108 @@ export default function EnhancedA4Preview() {
   const [activeTab, setActiveTab] = useState<'format' | 'rules'>('format');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [docName, setDocName] = useState('公文');
+  const [redHeaders, setRedHeaders] = useState<RedHeaderProfile[]>([]);
+  const [sealOptions, setSealOptions] = useState<Seal[]>([]);
+
+  // 首次进入时载入默认红头/印章（仅在用户尚未配置时填充）
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([listRedHeaders(), listSeals()])
+      .then(([headers, seals]) => {
+        if (cancelled) return;
+        setRedHeaders(headers.items);
+        setSealOptions(seals.items);
+        const profile = headers.items.find(p => p.is_default) || headers.items[0];
+        if (profile && !config.header.orgName) {
+          patch({
+            header: {
+              enabled: true,
+              orgName: profile.org_name,
+              docNumber: profile.doc_number,
+              signer: profile.signer,
+              copyNumber: profile.copy_number,
+              secretLevel: profile.secret_level,
+              secrecyPeriod: profile.secrecy_period,
+              urgency: profile.urgency,
+              headerColor: profile.header_color,
+              fontFamily: profile.font_family,
+              fontSizePt: profile.font_size_pt,
+              orgTopMm: profile.org_top_mm,
+              lineColor: profile.line_color,
+              lineThicknessPt: profile.line_thickness_pt,
+              lineGapMm: profile.line_gap_mm,
+            },
+          });
+        }
+
+        const seal =
+          profile?.seals.find(s => s.is_default) ||
+          profile?.seals[0] ||
+          seals.items.find(s => s.is_default) ||
+          seals.items[0];
+        if (seal && seal.image_base64 && !config.special.stampImage) {
+          patch({
+            special: {
+              ...config.special,
+              stamp: true,
+              stampImage: seal.image_base64,
+              stampPage: seal.page_number,
+              stampWidthMm: seal.width_mm,
+              stampHeightMm: seal.height_mm,
+              stampOffsetXMm: seal.offset_x_mm,
+              stampOffsetYMm: seal.offset_y_mm,
+              stampApplyOverDate: seal.apply_over_date,
+            },
+          });
+        }
+      })
+      .catch(() => { /* 资源库为空或后端未启动时保持现有配置 */ });
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const applyRedHeader = (id: string) => {
+    const profile = redHeaders.find(p => String(p.id) === id);
+    if (!profile) return;
+    patch({
+      header: {
+        enabled: true,
+        orgName: profile.org_name,
+        docNumber: profile.doc_number,
+        signer: profile.signer,
+        copyNumber: profile.copy_number,
+        secretLevel: profile.secret_level,
+        secrecyPeriod: profile.secrecy_period,
+        urgency: profile.urgency,
+        headerColor: profile.header_color,
+        fontFamily: profile.font_family,
+        fontSizePt: profile.font_size_pt,
+        orgTopMm: profile.org_top_mm,
+        lineColor: profile.line_color,
+        lineThicknessPt: profile.line_thickness_pt,
+        lineGapMm: profile.line_gap_mm,
+      },
+    });
+    const seal = profile.seals.find(s => s.is_default) || profile.seals[0];
+    if (seal) applySeal(String(seal.id), seal);
+  };
+
+  const applySeal = (id: string, preset?: Seal) => {
+    const seal = preset || sealOptions.find(s => String(s.id) === id);
+    if (!seal || !seal.image_base64) return;
+    patch({
+      special: {
+        ...config.special,
+        stamp: true,
+        stampImage: seal.image_base64,
+        stampPage: seal.page_number,
+        stampWidthMm: seal.width_mm,
+        stampHeightMm: seal.height_mm,
+        stampOffsetXMm: seal.offset_x_mm,
+        stampOffsetYMm: seal.offset_y_mm,
+        stampApplyOverDate: seal.apply_over_date,
+      },
+    });
+  };
 
   // 从后端加载数据
   useEffect(() => {
@@ -553,7 +704,19 @@ export default function EnhancedA4Preview() {
               </button>
             </div>
             <div className="p-3">
-              {activeTab === 'format' ? <SettingsPanel config={config} patch={patch} reset={reset} showAdvanced={showAdvanced} setShowAdvanced={setShowAdvanced} /> : <RulesPanel config={config} />}
+              {activeTab === 'format'
+                ? <SettingsPanel
+                    config={config}
+                    patch={patch}
+                    reset={reset}
+                    showAdvanced={showAdvanced}
+                    setShowAdvanced={setShowAdvanced}
+                    redHeaders={redHeaders}
+                    sealOptions={sealOptions}
+                    onApplyRedHeader={applyRedHeader}
+                    onApplySeal={id => applySeal(id)}
+                  />
+                : <RulesPanel config={config} />}
             </div>
           </div>
         )}
@@ -584,6 +747,10 @@ export default function EnhancedA4Preview() {
             stamp={config.special.stamp}
             stampImage={config.special.stampImage}
             stampPage={config.special.stampPage}
+            stampWidthMm={config.special.stampWidthMm}
+            stampHeightMm={config.special.stampHeightMm}
+            stampOffsetXMm={config.special.stampOffsetXMm}
+            stampOffsetYMm={config.special.stampOffsetYMm}
             zoom={zoom}
             headerConfig={config.header}
             footerNoteConfig={config.footerNote}

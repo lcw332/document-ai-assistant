@@ -359,12 +359,21 @@ def _embed_stamp(
             height=Mm(height_mm),
         )
 
+        # x_mm / y_mm 表示距版心右下角的偏移量，转换为页面绝对坐标
+        section = doc.sections[0]
+        page_w_mm = section.page_width.mm
+        page_h_mm = section.page_height.mm
+        right_margin_mm = section.right_margin.mm
+        bottom_margin_mm = section.bottom_margin.mm
+        pos_x_mm = max(0.0, page_w_mm - right_margin_mm - width_mm - x_mm)
+        pos_y_mm = max(0.0, page_h_mm - bottom_margin_mm - height_mm - y_mm)
+
         # 设置图片为绝对定位（Word 中印章浮于文字上方）
         # 通过修改 OXML 将 inline 转为 anchored
         _set_picture_absolute_position(
             inline_shape._inline,
-            x_mm=x_mm,
-            y_mm=y_mm,
+            x_mm=pos_x_mm,
+            y_mm=pos_y_mm,
             width_mm=width_mm,
             height_mm=height_mm,
         )

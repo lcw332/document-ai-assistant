@@ -21,6 +21,7 @@ from ai.manager import (
     mask_api_key,
 )
 from services import document_service as doc_svc
+from services import version_service as version_svc
 from api.schemas.api_models import ApplyAIRequest, AIRewriteRequest
 from utils.logger import logger
 from utils.crypto import encrypt_value, decrypt_value
@@ -461,6 +462,7 @@ async def apply_ai_suggestions(doc_id: int, req: ApplyAIRequest, db: Session = D
     try:
         doc.status = "optimized"
         doc.optimized_path = str(out_path)
+        version_svc.record_version(db, doc, out_path, f"应用 AI 建议 {applied} 项")
         db.commit()
     except Exception as e:
         logger.error(f"Failed to update doc {doc_id}: {e}")

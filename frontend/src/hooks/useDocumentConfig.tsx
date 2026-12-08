@@ -51,6 +51,17 @@ export interface HeaderConfig {
   orgName: string;        // 发文机关名称
   docNumber: string;      // 发文字号
   signer: string;         // 签发人
+  copyNumber: string;
+  secretLevel: string;
+  secrecyPeriod: string;
+  urgency: string;
+  headerColor: string;
+  fontFamily: string;
+  fontSizePt: number;
+  orgTopMm: number;
+  lineColor: string;
+  lineThicknessPt: number;
+  lineGapMm: number;
 }
 
 export interface FooterNoteConfig {
@@ -73,6 +84,11 @@ export interface SpecialConfig {
   stamp: boolean;             // 加盖印章
   stampImage: string;         // 印章图片 base64
   stampPage: number;          // 印章所在页码（0=最后一页）
+  stampWidthMm: number;       // 印章宽度
+  stampHeightMm: number;      // 印章高度
+  stampOffsetXMm: number;     // 距右侧偏移
+  stampOffsetYMm: number;     // 距底部偏移
+  stampApplyOverDate: boolean; // 是否压成文日期
 }
 
 export interface DocumentConfig {
@@ -99,10 +115,37 @@ export const DEFAULT_CONFIG: DocumentConfig = {
   heading2: { fontFamily: '楷体_GB2312', fontSize: 16, bold: false, indent: 0, cnFont: '楷体_GB2312', enFont: 'Times New Roman' },
   heading3: { fontFamily: '仿宋_GB2312', fontSize: 16, bold: true, indent: 0, cnFont: '仿宋_GB2312', enFont: 'Times New Roman' },
   body: { fontFamily: '仿宋_GB2312', asciiFontFamily: 'Times New Roman', fontSize: 16, lineSpacing: 28.95, firstLineIndent: 2, align: 'justify' },
-  header: { enabled: false, orgName: '', docNumber: '', signer: '' },
+  header: {
+    enabled: false,
+    orgName: '',
+    docNumber: '',
+    signer: '',
+    copyNumber: '',
+    secretLevel: '',
+    secrecyPeriod: '',
+    urgency: '',
+    headerColor: '#E00000',
+    fontFamily: '方正小标宋简体',
+    fontSizePt: 30,
+    orgTopMm: 35,
+    lineColor: '#E00000',
+    lineThicknessPt: 2,
+    lineGapMm: 4,
+  },
   footerNote: { enabled: false, cc: '', printer: '', printDate: '' },
   pageNumber: { show: true, format: 'dash', position: 'center', font: '宋体' },
-  special: { firstParaBold: false, heading3Bold: true, stamp: false, stampImage: '', stampPage: 0 },
+  special: {
+    firstParaBold: false,
+    heading3Bold: true,
+    stamp: false,
+    stampImage: '',
+    stampPage: 0,
+    stampWidthMm: 40,
+    stampHeightMm: 40,
+    stampOffsetXMm: 30,
+    stampOffsetYMm: 25,
+    stampApplyOverDate: true,
+  },
 };
 
 /* ------------------------------------------------------------------ */

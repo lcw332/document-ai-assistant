@@ -102,10 +102,13 @@ _MIGRATIONS: dict[int, list[tuple[str, str, str] | str]] = {
     1: [
         ("check_results", "standard_ref", "VARCHAR(64)"),
     ],
-    # 新增迁移示例（发布新字段时取消注释并递增版本号）：
-    # 2: [
-    #     ("documents", "version", "INT DEFAULT 1"),
-    # ],
+    2: [
+        ("red_header_profiles", "copy_number", "VARCHAR(32)"),
+        ("red_header_profiles", "secrecy_period", "VARCHAR(64)"),
+        ("red_header_profiles", "org_top_mm", "INTEGER DEFAULT 35"),
+        ("red_header_profiles", "line_gap_mm", "INTEGER DEFAULT 4"),
+        ("red_header_profiles", "is_upward_document", "BOOLEAN DEFAULT 0"),
+    ],
 }
 
 
@@ -134,7 +137,16 @@ def _run_migrations() -> None:
 
 def init_db() -> None:
     """Create all tables if they do not exist, then apply versioned migrations."""
-    from db.models import Document, DocumentVersion, CheckResult, AIConfig, Rule  # noqa: F401
+    from db.models import (  # noqa: F401
+        Document,
+        DocumentVersion,
+        CheckResult,
+        AIConfig,
+        Rule,
+        Seal,
+        RedHeaderProfile,
+        RedHeaderSeal,
+    )
 
     Base.metadata.create_all(bind=engine)
     # 版本化迁移（兼容旧库增量补列，幂等可重入）

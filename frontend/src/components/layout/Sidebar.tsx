@@ -26,6 +26,7 @@ import {
   Layout,
   X,
   Pen,
+  Library,
 } from 'lucide-react';
 import { useAIStatus } from '@/store/app-store';
 
@@ -60,7 +61,10 @@ interface NavGroup {
 
 export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
   const location = useLocation();
-  const [templatesExpanded, setTemplatesExpanded] = useState(true);
+  const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({
+    '/templates': true,
+    '/resources/red-headers': true,
+  });
   const [isMobile, setIsMobile] = useState(false);
 
   // AI 状态：全局 store 统一管理（AISettings 变更后自动同步）
@@ -110,6 +114,16 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
             { label: '查看所有模板', path: '/templates' },
             { label: '导入模板', path: '/templates/import' },
             { label: '规则管理', path: '/rules' },
+          ],
+        },
+        {
+          icon: Library,
+          label: '公文资源',
+          path: '/resources/red-headers',
+          expandable: true,
+          children: [
+            { label: '红头档案', path: '/resources/red-headers' },
+            { label: '印章库', path: '/resources/seals' },
           ],
         },
       ],
@@ -226,11 +240,11 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
                               <span className="flex-1 text-left">{item.label}</span>
                             </Link>
                             <button
-                              onClick={() => setTemplatesExpanded(!templatesExpanded)}
+                              onClick={() => setExpandedItems(prev => ({ ...prev, [item.path]: !prev[item.path] }))}
                               className="p-1 rounded hover:bg-primary-100 transition-colors"
-                              aria-label={templatesExpanded ? '折叠' : '展开'}
+                              aria-label={`${expandedItems[item.path] ? '折叠' : '展开'}${item.label}`}
                             >
-                              {templatesExpanded ? (
+                              {expandedItems[item.path] ? (
                                 <ChevronDown className="h-4 w-4 text-primary-500" />
                               ) : (
                                 <ChevronRight className="h-4 w-4 text-primary-500" />
@@ -238,7 +252,7 @@ export default function Sidebar({ collapsed = false, onToggle }: SidebarProps) {
                             </button>
                           </div>
                         )}
-                        {!isCollapsed && templatesExpanded && item.children && (
+                        {!isCollapsed && expandedItems[item.path] && item.children && (
                           <div className="ml-8 mt-1 space-y-1">
                             {item.children.map((child) => (
                               <Link

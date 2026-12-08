@@ -30,8 +30,34 @@ export interface DownloadConfig {
   heading1: { fontFamily: string; fontSize: number };
   heading2: { fontFamily: string; fontSize: number };
   heading3: { fontFamily: string; fontSize: number };
-  special: { heading3Bold: boolean; stamp: boolean; stampImage: string; stampPage: number };
-  header?: { enabled: boolean; orgName: string; docNumber: string; signer: string };
+  special: {
+    heading3Bold: boolean;
+    stamp: boolean;
+    stampImage: string;
+    stampPage: number;
+    stampWidthMm?: number;
+    stampHeightMm?: number;
+    stampOffsetXMm?: number;
+    stampOffsetYMm?: number;
+    stampApplyOverDate?: boolean;
+  };
+  header?: {
+    enabled: boolean;
+    orgName: string;
+    docNumber: string;
+    signer: string;
+    copyNumber?: string;
+    secretLevel?: string;
+    secrecyPeriod?: string;
+    urgency?: string;
+    headerColor?: string;
+    fontFamily?: string;
+    fontSizePt?: number;
+    orgTopMm?: number;
+    lineColor?: string;
+    lineThicknessPt?: number;
+    lineGapMm?: number;
+  };
   footerNote?: { enabled: boolean; cc: string; printer: string; printDate: string };
   pageNumber?: { show: boolean; format: string; position: string; font: string };
 }
@@ -143,10 +169,11 @@ export function buildPreviewPayload(
     payload.stamp = {
       image_base64: config.special.stampImage,
       page_number: config.special.stampPage || 0,
-      x_mm: 30,
-      y_mm: 25,
-      width_mm: 40,
-      height_mm: 40,
+      x_mm: config.special.stampOffsetXMm ?? 30,
+      y_mm: config.special.stampOffsetYMm ?? 25,
+      width_mm: config.special.stampWidthMm ?? 40,
+      height_mm: config.special.stampHeightMm ?? 40,
+      apply_over_date: config.special.stampApplyOverDate ?? true,
     };
   }
 
@@ -156,6 +183,17 @@ export function buildPreviewPayload(
       org_name: config.header.orgName || '',
       doc_number: config.header.docNumber || '',
       signer: config.header.signer || '',
+      copy_number: config.header.copyNumber || '',
+      secret_level: config.header.secretLevel || '',
+      secrecy_period: config.header.secrecyPeriod || '',
+      urgency: config.header.urgency || '',
+      header_color: config.header.headerColor || '#E00000',
+      font_family: config.header.fontFamily || '方正小标宋简体',
+      font_size_pt: config.header.fontSizePt || 30,
+      org_top_mm: config.header.orgTopMm ?? 35,
+      line_color: config.header.lineColor || '#E00000',
+      line_thickness_pt: config.header.lineThicknessPt || 2,
+      line_gap_mm: config.header.lineGapMm ?? 4,
     };
   }
 

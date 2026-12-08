@@ -84,6 +84,78 @@ class AIConfig(Base):
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
 
+class Seal(Base):
+    """印章档案：可被红头档案引用，也可独立用于盖章。"""
+
+    __tablename__ = "seals"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), nullable=False)
+    category = Column(String(32), nullable=False, default="official")
+    image_path = Column(String(1024), nullable=True)
+    mime_type = Column(String(64), nullable=True, default="image/png")
+    width_mm = Column(Integer, default=40)
+    height_mm = Column(Integer, default=40)
+    offset_x_mm = Column(Integer, default=30)
+    offset_y_mm = Column(Integer, default=25)
+    page_number = Column(Integer, default=0)
+    apply_over_date = Column(Boolean, default=True)
+    is_default = Column(Boolean, default=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    red_headers = relationship(
+        "RedHeaderProfile",
+        secondary="red_header_seals",
+        back_populates="seals",
+    )
+
+
+class RedHeaderProfile(Base):
+    """红头档案：发文机关标志、发文字号、版头样式等可复用配置。"""
+
+    __tablename__ = "red_header_profiles"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), nullable=False)
+    org_name = Column(String(256), nullable=False)
+    doc_number = Column(String(128), nullable=True)
+    signer = Column(String(64), nullable=True)
+    copy_number = Column(String(32), nullable=True)
+    secret_level = Column(String(32), nullable=True)
+    secrecy_period = Column(String(64), nullable=True)
+    urgency = Column(String(32), nullable=True)
+    header_color = Column(String(16), default="#E00000")
+    font_family = Column(String(128), default="方正小标宋简体")
+    font_size_pt = Column(Integer, default=30)
+    org_top_mm = Column(Integer, default=35)
+    line_color = Column(String(16), default="#E00000")
+    line_thickness_pt = Column(Integer, default=2)
+    line_gap_mm = Column(Integer, default=4)
+    is_upward_document = Column(Boolean, default=False)
+    is_default = Column(Boolean, default=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    seals = relationship(
+        "Seal",
+        secondary="red_header_seals",
+        back_populates="red_headers",
+    )
+
+
+class RedHeaderSeal(Base):
+    """红头档案与印章的关联表（联合发文可关联多枚）。"""
+
+    __tablename__ = "red_header_seals"
+
+    red_header_id = Column(Integer, ForeignKey("red_header_profiles.id"), primary_key=True)
+    seal_id = Column(Integer, ForeignKey("seals.id"), primary_key=True)
+    sort_order = Column(Integer, default=0)
+
+
 class Rule(Base):
     __tablename__ = "rules"
 

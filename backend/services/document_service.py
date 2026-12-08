@@ -280,6 +280,17 @@ def optimize_document(
     try:
         doc.status = "optimized"
         doc.optimized_path = str(out_path)
+        from services.version_service import record_version
+
+        if apply_fixes:
+            summary = (
+                f"应用选中 {len(selected_rule_ids)} 项修复"
+                if selected_rule_ids
+                else f"全部应用 {len(issues)} 项修复"
+            )
+        else:
+            summary = "生成优化文档"
+        record_version(db, doc, out_path, summary)
         db.commit()
     except Exception as e:
         logger.error(f"Failed to update doc {doc_id} status: {e}")
