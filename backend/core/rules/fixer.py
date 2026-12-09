@@ -96,8 +96,17 @@ def apply_fixes(
     # 如果指定了规则ID列表，只应用匹配的规则
     if selected_rule_ids is not None:
         selected_set = set(selected_rule_ids)
+
+        def _matches(rule: dict[str, Any]) -> bool:
+            if rule.get("id") in selected_set:
+                return True
+            refs = rule.get("ref_check")
+            if isinstance(refs, str):
+                refs = [refs]
+            return any(ref in selected_set for ref in (refs or []))
+
         fix_rules = [
-            r for r in fix_rules if r.get("id") in selected_set or r.get("ref_check") in selected_set
+            r for r in fix_rules if _matches(r)
         ]
         logger.info(
             f"Applying {len(fix_rules)} of {len(rules.get('fix_rules', []))} fix rules (selected: {len(selected_set)} IDs)"

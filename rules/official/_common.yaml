@@ -414,6 +414,11 @@ fix_rules:
 
   # --- 页面设置修复 ---
   - id: FIX-C003
+    ref_check:
+      - CHK-C001
+      - CHK-C011
+      - CHK-C002
+      - CHK-C003
     action: set_page_margins
     target: page_setup
     value:
